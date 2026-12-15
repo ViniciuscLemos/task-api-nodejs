@@ -423,6 +423,34 @@ async function exportCsv(req, res) {
   }
 }
 
+// POST /tasks/reschedule { "to": "2026-12-20" }: every overdue pending task moves to that
+// day (today when "to" is left out). After a few days away the list is all red, and
+// fixing the dates one by one is the part nobody does
+async function rescheduleOverdue(req, res) {
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const { to } = body;
+  if (to !== undefined && !isDate(to)) {
+    return res.status(400).json({ error: 'to must be a date like 2026-12-20' });
+  }
+
+  try {
+    const target = await pool.query('SELECT COALESCE($1::date, CURRENT_DATE) AS day, COALESCE($1::date, CURRENT_DATE) < CURRENT_DATE AS past', [to ?? null]);
+    if (target.rows[0].past) {
+      return res.status(400).json({ error: 'to can\'t be before today, the tasks would still be overdue' });
+    }
+    const result = await pool.query(
+      `UPDATE tasks SET due_date = $2::date
+       WHERE user_id = $1 AND NOT completed AND due_date < CURRENT_DATE
+       RETURNING id`,
+      [req.user.id, target.rows[0].day]
+    );
+    return res.json({ moved: result.rowCount, to: target.rows[0].day, ids: result.rows.map((r) => r.id).sort((a, b) => a - b) });
+  } catch (err) {
+    console.error('Error rescheduling tasks:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 // DELETE /tasks/completed
 async function clearCompleted(req, res) {
   try {
@@ -437,4 +465,4 @@ async function clearCompleted(req, res) {
   }
 }
 
-module.exports = { list, summary, getById, create, update, toggle, duplicate, remove, clearCompleted, completeMany, exportCsv };
+module.exports = { list, summary, getById, create, update, toggle, duplicate, remove, clearCompleted, completeMany, exportCsv, rescheduleOverdue };

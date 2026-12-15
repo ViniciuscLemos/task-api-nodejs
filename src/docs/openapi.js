@@ -296,6 +296,34 @@ const spec = {
         },
       },
     },
+    '/tasks/reschedule': {
+      post: {
+        tags: ['Tasks'],
+        summary: 'Move every overdue pending task to another day',
+        description: 'Without "to" they go to today. Done tasks and the ones not late yet stay as they are.',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: false,
+          content: { 'application/json': { schema: {
+            type: 'object',
+            properties: { to: { type: 'string', format: 'date', example: '2026-12-20' } },
+          } } },
+        },
+        responses: {
+          200: json({
+            type: 'object',
+            properties: {
+              moved: { type: 'integer', example: 3 },
+              to: { type: 'string', format: 'date', example: '2026-12-20' },
+              ids: { type: 'array', items: { type: 'integer' }, example: [4, 9, 12] },
+            },
+          }),
+          400: error('to must be a date like 2026-12-20'),
+          401: unauthorized,
+          500: serverError,
+        },
+      },
+    },
     '/tasks/completed': {
       delete: {
         tags: ['Tasks'],

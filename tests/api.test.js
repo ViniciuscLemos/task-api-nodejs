@@ -363,6 +363,37 @@ describe('tasks', () => {
     assert.equal((await ana.post('/api/tasks/abc/duplicate')).status, 400);
   });
 
+  it('reschedule moves the overdue pending tasks to another day', async () => {
+    const ana = withToken(await register('ana@email.com'));
+    const bia = withToken(await register('bia@email.com', 'Bia'));
+    const bill = (await ana.post('/api/tasks', { title: 'Pay the bill', due_date: '2020-01-01' })).body;
+    const call = (await ana.post('/api/tasks', { title: 'Call the bank', due_date: '2020-03-10' })).body;
+    const paid = (await ana.post('/api/tasks', { title: 'Paid already', due_date: '2020-01-05' })).body;
+    await ana.post(`/api/tasks/${paid.id}/toggle`);
+    const later = (await ana.post('/api/tasks', { title: 'Later on', due_date: '2999-01-01' })).body;
+    const herOwn = (await bia.post('/api/tasks', { title: 'Hers', due_date: '2020-01-01' })).body;
+
+    const res = await ana.post('/api/tasks/reschedule', { to: '2999-06-01' });
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body, { moved: 2, to: '2999-06-01', ids: [bill.id, call.id].sort((a, b) => a - b) });
+    assert.equal((await ana.get(`/api/tasks/${bill.id}`)).body.due_date, '2999-06-01');
+    // done, not late, or someone else's: left alone
+    assert.equal((await ana.get(`/api/tasks/${paid.id}`)).body.due_date, '2020-01-05');
+    assert.equal((await ana.get(`/api/tasks/${later.id}`)).body.due_date, '2999-01-01');
+    assert.equal((await bia.get(`/api/tasks/${herOwn.id}`)).body.due_date, '2020-01-01');
+    assert.equal((await ana.get('/api/tasks/summary')).body.overdue, 0);
+
+    // nothing late anymore, and without "to" it's today
+    assert.deepEqual((await ana.post('/api/tasks/reschedule')).body.moved, 0);
+    const today = await bia.post('/api/tasks/reschedule');
+    assert.equal(today.body.moved, 1);
+    assert.deepEqual((await bia.get('/api/tasks?due=today')).body.tasks.map((t) => t.id), [herOwn.id]);
+
+    assert.equal((await ana.post('/api/tasks/reschedule', { to: '2020-01-01' })).status, 400);
+    assert.equal((await ana.post('/api/tasks/reschedule', { to: '2027-02-30' })).status, 400);
+    assert.equal((await ana.post('/api/tasks/reschedule', { to: 20270101 })).status, 400);
+  });
+
   it('exports my tasks as CSV', async () => {
     const ana = withToken(await register('ana@email.com'));
     const bia = withToken(await register('bia@email.com', 'Bia'));
