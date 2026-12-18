@@ -363,6 +363,38 @@ describe('tasks', () => {
     assert.equal((await ana.post('/api/tasks/abc/duplicate')).status, 400);
   });
 
+  it('creates a whole list at once, all or nothing', async () => {
+    const ana = withToken(await register('ana@email.com'));
+    const res = await ana.post('/api/tasks/bulk', {
+      tasks: ['  Buy milk ', { title: 'Pay rent', priority: 'high', due_date: '2026-12-20' }, { title: 'Call mom', description: 'Sunday' }],
+    });
+    assert.equal(res.status, 201);
+    assert.equal(res.body.created, 3);
+    assert.deepEqual(res.body.tasks.map((t) => t.title), ['Buy milk', 'Pay rent', 'Call mom']);
+    assert.equal(res.body.tasks[0].priority, 'medium');
+    assert.equal(res.body.tasks[1].due_date, '2026-12-20');
+    assert.equal(res.body.tasks[2].description, 'Sunday');
+    assert.ok(res.body.tasks[0].id < res.body.tasks[1].id && res.body.tasks[1].id < res.body.tasks[2].id);
+
+    // the second is wrong: none of them is saved, and the message says which one
+    const bad = await ana.post('/api/tasks/bulk', { tasks: ['Fine', { title: 'x', priority: 'urgent' }, 'Also fine'] });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.index, 1);
+    assert.match(bad.body.error, /^Task 2: Priority/);
+    assert.equal((await ana.get('/api/tasks')).body.total, 3);
+
+    assert.equal((await ana.post('/api/tasks/bulk', { tasks: [] })).status, 400);
+    assert.equal((await ana.post('/api/tasks/bulk', { tasks: ['   '] })).status, 400);
+    assert.equal((await ana.post('/api/tasks/bulk', { tasks: [42] })).status, 400);
+    assert.equal((await ana.post('/api/tasks/bulk', { tasks: 'Buy milk' })).status, 400);
+    assert.equal((await ana.post('/api/tasks/bulk', { tasks: Array(51).fill('t') })).status, 400);
+    assert.equal((await request(app).post('/api/tasks/bulk').send({ tasks: ['t'] })).status, 401);
+
+    // someone else doesn't see them
+    const bia = withToken(await register('bia@email.com', 'Bia'));
+    assert.equal((await bia.get('/api/tasks')).body.total, 0);
+  });
+
   it('reschedule moves the overdue pending tasks to another day', async () => {
     const ana = withToken(await register('ana@email.com'));
     const bia = withToken(await register('bia@email.com', 'Bia'));

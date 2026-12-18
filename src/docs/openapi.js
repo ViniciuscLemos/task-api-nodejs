@@ -296,6 +296,42 @@ const spec = {
         },
       },
     },
+    '/tasks/bulk': {
+      post: {
+        tags: ['Tasks'],
+        summary: 'Create several tasks at once',
+        description: 'Up to 50. A plain string is just the title. If one of them is invalid nothing is saved, and the error says which (counting from 1).',
+        security: [{ bearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: {
+            type: 'object',
+            required: ['tasks'],
+            properties: {
+              tasks: {
+                type: 'array',
+                minItems: 1,
+                maxItems: 50,
+                items: { oneOf: [{ type: 'string' }, { $ref: '#/components/schemas/NewTask' }] },
+                example: ['Buy milk', { title: 'Pay rent', priority: 'high', due_date: '2026-12-20' }],
+              },
+            },
+          } } },
+        },
+        responses: {
+          201: json({
+            type: 'object',
+            properties: {
+              created: { type: 'integer', example: 2 },
+              tasks: { type: 'array', items: { $ref: '#/components/schemas/Task' } },
+            },
+          }, 'Tasks created'),
+          400: error('Task 2: Task title is required'),
+          401: unauthorized,
+          500: serverError,
+        },
+      },
+    },
     '/tasks/reschedule': {
       post: {
         tags: ['Tasks'],

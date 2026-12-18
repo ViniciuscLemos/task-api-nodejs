@@ -61,6 +61,7 @@ Tasks (all of them need the `Authorization: Bearer <token>` header):
 - `DELETE /api/tasks/:id`
 - `POST /api/tasks/:id/duplicate` copies a task as a new pending one, for the ones that come back (the monthly report). `{"due_date": "2027-01-20"}` in the body gives the copy another date, `null` none
 - `POST /api/tasks/complete` with `{"ids": [3, 5, 8]}` marks several as done at once, and lists the ids that weren't yours or didn't exist
+- `POST /api/tasks/bulk` creates up to 50 at once, for a list written somewhere else: `{"tasks": ["Buy milk", {"title": "Pay rent", "priority": "high"}]}` (a plain string is just the title). If one of them is wrong nothing is saved, and the error says which, like `Task 2: Priority must be...`
 - `POST /api/tasks/reschedule` moves every overdue task that's still pending to `{"to": "2026-12-20"}`, or to today when the body is empty. Good for the day after a trip, when the whole list is late
 - `DELETE /api/tasks/completed` clears the ones already done and says how many went away
 

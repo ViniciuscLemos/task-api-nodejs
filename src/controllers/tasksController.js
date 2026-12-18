@@ -239,6 +239,49 @@ async function create(req, res) {
   }
 }
 
+const BULK_MAX = 50;
+
+// POST /tasks/bulk { "tasks": ["Buy milk", { "title": "Pay rent", "due_date": "2026-12-20" }] }
+// a list written somewhere else (notes, a meeting) goes in with one request. A plain string is
+// just the title. If any of them is wrong nothing is saved, and the error says which one
+async function createMany(req, res) {
+  const { tasks } = req.body ?? {};
+  if (!Array.isArray(tasks) || tasks.length === 0 || tasks.length > BULK_MAX) {
+    return res.status(400).json({ error: `tasks must be a list of 1 to ${BULK_MAX} tasks` });
+  }
+
+  const rows = [];
+  for (const [i, item] of tasks.entries()) {
+    const task = typeof item === 'string' ? { title: item } : item;
+    const error = task && typeof task === 'object' && !Array.isArray(task)
+      ? validateTask(task, false)
+      : 'Each task must be a title or an object';
+    if (error) {
+      return res.status(400).json({ error: `Task ${i + 1}: ${error}`, index: i });
+    }
+    rows.push([task.title.trim(), task.description || null, task.priority || 'medium', task.due_date ?? null]);
+  }
+
+  try {
+    // one INSERT for the whole list: either every task is saved or none is.
+    // ORDER BY n keeps the ids in the order they were sent
+    const result = await pool.query(
+      `INSERT INTO tasks (title, description, priority, due_date, user_id)
+       SELECT t.title, t.description, t.priority, t.due_date, $5
+       FROM unnest($1::text[], $2::text[], $3::text[], $4::date[]) WITH ORDINALITY
+            AS t(title, description, priority, due_date, n)
+       ORDER BY t.n
+       RETURNING *`,
+      [rows.map((r) => r[0]), rows.map((r) => r[1]), rows.map((r) => r[2]), rows.map((r) => r[3]), req.user.id]
+    );
+    const created = result.rows.sort((a, b) => a.id - b.id);
+    return res.status(201).json({ created: created.length, tasks: created });
+  } catch (err) {
+    console.error('Error creating tasks:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 // PUT /tasks/:id (only the fields sent)
 async function update(req, res) {
   const { id } = req.params;
@@ -465,4 +508,4 @@ async function clearCompleted(req, res) {
   }
 }
 
-module.exports = { list, summary, getById, create, update, toggle, duplicate, remove, clearCompleted, completeMany, exportCsv, rescheduleOverdue };
+module.exports = { list, summary, getById, create, createMany, update, toggle, duplicate, remove, clearCompleted, completeMany, exportCsv, rescheduleOverdue };

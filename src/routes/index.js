@@ -20,6 +20,7 @@ router.get('/tasks/export', authenticate, tasksController.exportCsv);
 router.delete('/tasks/completed', authenticate, tasksController.clearCompleted);
 router.post('/tasks/complete', authenticate, tasksController.completeMany);
 router.post('/tasks/reschedule', authenticate, tasksController.rescheduleOverdue);
+router.post('/tasks/bulk', authenticate, tasksController.createMany);
 router.get('/tasks/:id', authenticate, validateId, tasksController.getById);
 router.post('/tasks', authenticate, tasksController.create);
 router.put('/tasks/:id', authenticate, validateId, tasksController.update);
