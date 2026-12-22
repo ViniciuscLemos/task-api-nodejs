@@ -430,6 +430,28 @@ const spec = {
         },
       },
     },
+    '/tasks/{id}/postpone': {
+      post: {
+        tags: ['Tasks'],
+        summary: 'Push the due date some days ahead (from today when the task is late or has no date)',
+        security: [{ bearerAuth: [] }],
+        parameters: [idParam],
+        requestBody: {
+          required: false,
+          content: { 'application/json': { schema: {
+            type: 'object',
+            properties: { days: { type: 'integer', minimum: 1, maximum: 365, default: 1, example: 3 } },
+          } } },
+        },
+        responses: {
+          200: json({ $ref: '#/components/schemas/Task' }),
+          400: error('days must be a whole number from 1 to 365'),
+          401: unauthorized,
+          404: error('Task not found'),
+          409: error('This task is already done, there is nothing to postpone'),
+        },
+      },
+    },
     '/tasks/{id}/duplicate': {
       post: {
         tags: ['Tasks'],

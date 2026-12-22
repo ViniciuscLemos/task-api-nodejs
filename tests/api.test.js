@@ -363,6 +363,33 @@ describe('tasks', () => {
     assert.equal((await ana.post('/api/tasks/abc/duplicate')).status, 400);
   });
 
+  it('postpone pushes the due date, from today when the task is late', async () => {
+    const ana = withToken(await register('ana@email.com'));
+    const bia = withToken(await register('bia@email.com', 'Bia'));
+    const make = async (body) => (await ana.post('/api/tasks', { title: 'Dentist', ...body })).body.id;
+    const push = (id, body) => ana.post(`/api/tasks/${id}/postpone`, body);
+
+    // a date ahead counts from that date, over the end of the month too
+    const ahead = await make({ due_date: '2998-12-30' });
+    const moved = await push(ahead, { days: 3 });
+    assert.equal(moved.status, 200);
+    assert.equal(moved.body.due_date, '2999-01-02');
+    assert.equal((await push(ahead)).body.due_date, '2999-01-03');
+
+    // late or without a date: from today. The day comes from the database, like in the route
+    const { rows } = await db.pool.query("SELECT (CURRENT_DATE + 3)::text AS day");
+    assert.equal((await push(await make({ due_date: '2020-01-01' }), { days: 3 })).body.due_date, rows[0].day);
+    assert.equal((await push(await make({}), { days: 3 })).body.due_date, rows[0].day);
+
+    for (const days of [0, -2, 1.5, 366, '3', null]) {
+      assert.equal((await push(ahead, { days })).status, 400, String(days));
+    }
+    assert.equal((await bia.post(`/api/tasks/${ahead}/postpone`)).status, 404);
+    await ana.post(`/api/tasks/${ahead}/toggle`);
+    assert.equal((await push(ahead)).status, 409);
+    assert.equal((await ana.get(`/api/tasks/${ahead}`)).body.due_date, '2999-01-03');
+  });
+
   it('creates a whole list at once, all or nothing', async () => {
     const ana = withToken(await register('ana@email.com'));
     const res = await ana.post('/api/tasks/bulk', {

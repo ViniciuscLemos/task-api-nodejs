@@ -28,6 +28,7 @@ router.put('/tasks/:id', authenticate, validateId, tasksController.update);
 router.patch('/tasks/:id', authenticate, validateId, tasksController.update);
 router.post('/tasks/:id/toggle', authenticate, validateId, tasksController.toggle);
 router.post('/tasks/:id/duplicate', authenticate, validateId, tasksController.duplicate);
+router.post('/tasks/:id/postpone', authenticate, validateId, tasksController.postpone);
 router.delete('/tasks/:id', authenticate, validateId, tasksController.remove);
 
 module.exports = router;

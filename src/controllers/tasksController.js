@@ -494,6 +494,35 @@ async function rescheduleOverdue(req, res) {
   }
 }
 
+// POST /tasks/:id/postpone { "days": 3 }: pushes the due date, a day when the body is empty.
+// A late task counts from today, not from its old date: "3 more days" on something due last
+// month would still be late. The same goes for one without a date. GREATEST skips NULLs
+async function postpone(req, res) {
+  const { id } = req.params;
+  const body = req.body && typeof req.body === 'object' ? req.body : {};
+  const { days = 1 } = body;
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
+    return res.status(400).json({ error: 'days must be a whole number from 1 to 365' });
+  }
+
+  try {
+    const result = await pool.query(
+      `UPDATE tasks SET due_date = GREATEST(due_date, CURRENT_DATE) + $3::int
+       WHERE id = $1 AND user_id = $2 AND NOT completed
+       RETURNING *`,
+      [id, req.user.id, days]
+    );
+    if (result.rows.length > 0) return res.json(result.rows[0]);
+
+    const done = await pool.query('SELECT 1 FROM tasks WHERE id = $1 AND user_id = $2', [id, req.user.id]);
+    if (done.rows.length === 0) return res.status(404).json({ error: 'Task not found' });
+    return res.status(409).json({ error: 'This task is already done, there is nothing to postpone' });
+  } catch (err) {
+    console.error('Error postponing task:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 // DELETE /tasks/completed
 async function clearCompleted(req, res) {
   try {
@@ -508,4 +537,4 @@ async function clearCompleted(req, res) {
   }
 }
 
-module.exports = { list, summary, getById, create, createMany, update, toggle, duplicate, remove, clearCompleted, completeMany, exportCsv, rescheduleOverdue };
+module.exports = { list, summary, getById, create, createMany, update, toggle, duplicate, remove, clearCompleted, completeMany, exportCsv, rescheduleOverdue, postpone };
