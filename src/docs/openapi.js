@@ -229,6 +229,21 @@ const spec = {
         },
       },
     },
+    '/tasks/calendar': {
+      get: {
+        tags: ['Tasks'],
+        summary: 'My pending tasks with a due date as an .ics file, for a calendar app',
+        security: [{ bearerAuth: [] }],
+        responses: {
+          200: {
+            description: 'OK',
+            content: { 'text/calendar': { schema: { type: 'string', example: 'BEGIN:VCALENDAR' } } },
+          },
+          401: unauthorized,
+          500: serverError,
+        },
+      },
+    },
     '/tasks/summary': {
       get: {
         tags: ['Tasks'],

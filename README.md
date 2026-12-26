@@ -54,6 +54,7 @@ Login:
 Tasks (all of them need the `Authorization: Bearer <token>` header):
 - `GET /api/tasks` lists the tasks
 - `GET /api/tasks/export` downloads every task as a CSV that opens in Excel or Google Sheets (accents right, and a title like `=SUM(...)` isn't run as a formula)
+- `GET /api/tasks/calendar` downloads the pending tasks that have a due date as an `.ics`, for Google Calendar, Apple or Outlook. They're all-day events that don't mark the day as busy, and importing the file again updates them instead of adding copies
 - `GET /api/tasks/summary` shows how many are done and how many are pending, and the pending task that has waited the longest
 - `GET /api/tasks/:id`
 - `POST /api/tasks`

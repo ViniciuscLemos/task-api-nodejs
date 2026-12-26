@@ -17,6 +17,7 @@ router.get('/tasks', authenticate, tasksController.list);
 // has to come before /:id, otherwise "summary" becomes an id
 router.get('/tasks/summary', authenticate, tasksController.summary);
 router.get('/tasks/export', authenticate, tasksController.exportCsv);
+router.get('/tasks/calendar', authenticate, tasksController.exportCalendar);
 router.delete('/tasks/completed', authenticate, tasksController.clearCompleted);
 router.post('/tasks/complete', authenticate, tasksController.completeMany);
 router.post('/tasks/reschedule', authenticate, tasksController.rescheduleOverdue);

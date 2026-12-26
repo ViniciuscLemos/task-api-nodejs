@@ -474,6 +474,36 @@ describe('tasks', () => {
     assert.equal((await request(app).get('/api/tasks/export')).status, 401);
   });
 
+  it('exports the pending tasks with a date as a calendar', async () => {
+    const ana = withToken(await register('ana@email.com'));
+    const bia = withToken(await register('bia@email.com', 'Bia'));
+    const long = 'Reunião de orçamento, parte 2; levar as planilhas da ação de março e a apresentação';
+    const later = (await ana.post('/api/tasks', { title: long, due_date: '2027-03-01' })).body.id;
+    const first = (await ana.post('/api/tasks', { title: 'Pay rent', description: 'by bank\nnot cash', priority: 'high', due_date: '2027-01-05' })).body.id;
+    await ana.post('/api/tasks', { title: 'No date' });
+    const done = (await ana.post('/api/tasks', { title: 'Already done', due_date: '2027-01-02' })).body.id;
+    await ana.post(`/api/tasks/${done}/toggle`);
+    await bia.post('/api/tasks', { title: 'Hers', due_date: '2027-01-05' });
+
+    const res = await ana.get('/api/tasks/calendar');
+    assert.equal(res.status, 200);
+    assert.match(res.headers['content-type'], /^text\/calendar/);
+    assert.match(res.headers['content-disposition'], /tasks\.ics/);
+    assert.ok(res.text.startsWith('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n'));
+    assert.ok(res.text.endsWith('END:VCALENDAR\r\n'));
+    for (const line of res.text.split('\r\n')) assert.ok(Buffer.byteLength(line) <= 75, line);
+
+    // put back together the way a calendar app reads it
+    const lines = res.text.replace(/\r\n /g, '').split('\r\n');
+    assert.deepEqual(lines.filter((l) => l.startsWith('UID:')), [`UID:task-${first}@task-api`, `UID:task-${later}@task-api`]);
+    assert.ok(lines.includes('DTSTART;VALUE=DATE:20270105'));
+    assert.ok(lines.includes('DESCRIPTION:by bank\\nnot cash'));
+    assert.ok(lines.includes('PRIORITY:1'));
+    assert.ok(lines.includes(`SUMMARY:${long.replace(',', '\\,').replace(';', '\\;')}`));
+    assert.ok(lines.some((l) => /^DTSTAMP:\d{8}T\d{6}Z$/.test(l)));
+    assert.equal((await request(app).get('/api/tasks/calendar')).status, 401);
+  });
+
   it('completes several at once, only mine', async () => {
     const ana = withToken(await register('ana@email.com'));
     const bia = withToken(await register('bia@email.com', 'Bia'));

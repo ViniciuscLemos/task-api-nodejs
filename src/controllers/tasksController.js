@@ -466,6 +466,64 @@ async function exportCsv(req, res) {
   }
 }
 
+// commas, semicolons and backslashes mean something in an .ics, so they're escaped
+const icsText = (text) => text.replace(/[\\;,]/g, '\\$&').replace(/\r\n|\r|\n/g, '\\n');
+
+// the format wants lines of at most 75 bytes, the longer ones go on in the next line after a
+// space. Counted in bytes but cut between characters, or an accent would be split in half
+function icsLine(line) {
+  const parts = [];
+  let part = '';
+  for (const char of line) {
+    if (Buffer.byteLength(part + char) > 75) {
+      parts.push(part);
+      part = ' ';
+    }
+    part += char;
+  }
+  return [...parts, part].join('\r\n');
+}
+
+// 1 is the highest and 9 the lowest in the format
+const ICS_PRIORITY = { high: 1, medium: 5, low: 9 };
+
+// GET /tasks/calendar: the pending tasks that have a due date as an .ics, which Google Calendar,
+// Apple and Outlook import. All-day events, marked as free time so a deadline doesn't block the
+// day. The UID is the task's id, so importing again updates the event instead of adding another
+async function exportCalendar(req, res) {
+  try {
+    const result = await pool.query(
+      `SELECT id, title, description, priority, due_date
+       FROM tasks WHERE user_id = $1 AND NOT completed AND due_date IS NOT NULL
+       ORDER BY due_date, id`,
+      [req.user.id]
+    );
+    const stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+    const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//task-api//EN', 'METHOD:PUBLISH'];
+    for (const task of result.rows) {
+      lines.push(
+        'BEGIN:VEVENT',
+        `UID:task-${task.id}@task-api`,
+        `DTSTAMP:${stamp}`,
+        `DTSTART;VALUE=DATE:${task.due_date.replace(/-/g, '')}`,
+        `SUMMARY:${icsText(task.title)}`,
+        ...(task.description ? [`DESCRIPTION:${icsText(task.description)}`] : []),
+        `PRIORITY:${ICS_PRIORITY[task.priority] ?? 5}`,
+        'TRANSP:TRANSPARENT',
+        'END:VEVENT'
+      );
+    }
+    lines.push('END:VCALENDAR');
+    return res
+      .type('text/calendar; charset=utf-8')
+      .attachment('tasks.ics')
+      .send(`${lines.map(icsLine).join('\r\n')}\r\n`);
+  } catch (err) {
+    console.error('Error exporting the calendar:', err);
+    return res.status(500).json({ error: 'Internal server error' });
+  }
+}
+
 // POST /tasks/reschedule { "to": "2026-12-20" }: every overdue pending task moves to that
 // day (today when "to" is left out). After a few days away the list is all red, and
 // fixing the dates one by one is the part nobody does
@@ -537,4 +595,4 @@ async function clearCompleted(req, res) {
   }
 }
 
-module.exports = { list, summary, getById, create, createMany, update, toggle, duplicate, remove, clearCompleted, completeMany, exportCsv, rescheduleOverdue, postpone };
+module.exports = { list, summary, getById, create, createMany, update, toggle, duplicate, remove, clearCompleted, completeMany, exportCsv, exportCalendar, rescheduleOverdue, postpone };
